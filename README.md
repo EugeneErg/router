@@ -1,0 +1,73 @@
+# eugene-erg/router
+
+Routes for PSR-7 and PSR-15. Nobody forgets to say who may open an address, and the order of the routes does not matter.
+
+```bash
+composer require eugene-erg/router
+```
+
+PHP 8.3+, no framework.
+
+## Routes
+
+```php
+use EugeneErg\Router\{BareRefusals, ForEveryone, Route, Router, Routes};
+
+$routes = new Routes(
+    new Route('GET', '/health', Health::class, new ForEveryone()),
+    new Route('POST', '/webhooks/payment', PaymentWebhook::class, BySignature::class),
+    new Route('GET', '/orders/{id}/files/{file}', DownloadFile::class, OwnerOfOrder::class),
+);
+
+$router = new Router($routes, $container, new BareRefusals($responseFactory));
+$response = $router->handle($request);
+```
+
+- **The last argument says who may open the address**, and there is no default. `new ForEveryone()` says aloud that it is open to all.
+- **A handler is a PSR-15 `RequestHandlerInterface`**, named by its class. A PSR-11 container makes it when the address is opened, and not when the access is refused.
+- **The order does not matter.** What is written wins over a parameter, from the left to the right: `/orders/new` is never taken for `/orders/{id}`. Two routes for the same requests are an error at once.
+- **A parameter takes a whole segment** and is any text, decoded: `a%2Fb` is `a/b`. What the text may be is for the handler to check, with [assert-http](https://github.com/EugeneErg/assert-http), say.
+- `HEAD` goes to the route of `GET`. A slash at the end is another address.
+
+```php
+final readonly class DownloadFile implements RequestHandlerInterface
+{
+    public function handle(ServerRequestInterface $request): ResponseInterface
+    {
+        ['id' => $id, 'file' => $file] = Matched::of($request)->parameters;
+        // …
+    }
+}
+```
+
+## Access
+
+```php
+final readonly class BySignature implements Access
+{
+    public function __construct(private PaymentSettings $settings) {}
+
+    public function decide(ServerRequestInterface $request): Decision
+    {
+        $signature = hash_hmac('sha256', (string) $request->getBody(), $this->settings->key->reveal());
+
+        return hash_equals($signature, $request->getHeaderLine('X-Signature')) ? Decision::Allowed : Decision::Forbidden;
+    }
+}
+```
+
+`Decision::Unauthenticated` is 401, `Decision::Forbidden` is 403. The parameters of the address are in `Matched::of($request)` here too.
+
+## Refusals
+
+`BareRefusals` answers 401, 403, 404 and 405 with a status alone (405 names the methods in `Allow`). Implement `Refusals` to answer in your format, or to add `WWW-Authenticate` to 401.
+
+## Check
+
+Classes of routes are not loaded before their addresses are opened. `$routes->problems()` tells which of them are no handlers and no accesses: ask it in a test.
+
+## Development
+
+```bash
+composer check   # code style, PHPStan at the highest level, tests, mutation tests
+```
