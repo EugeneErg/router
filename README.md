@@ -58,6 +58,14 @@ final readonly class BySignature implements Access
 
 `Decision::Unauthenticated` is 401, `Decision::Forbidden` is 403. The parameters of the address are in `Matched::of($request)` here too.
 
+For another server of yours there is a ready one, which knows it by a secret in a header:
+
+```php
+new Route('POST', '/internal/visits', StoreVisit::class, new SharedSecret('X-Internal-Token', $secret))
+```
+
+Without a secret, `null` or empty, the address is closed to all: a setting forgotten does not open it.
+
 ## Refusals
 
 `BareRefusals` answers 401, 403, 404 and 405 with a status alone (405 names the methods in `Allow`). Implement `Refusals` to answer in your format, or to add `WWW-Authenticate` to 401.
