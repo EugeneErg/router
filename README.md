@@ -40,6 +40,31 @@ final readonly class DownloadFile implements RequestHandlerInterface
 }
 ```
 
+## Groups
+
+Who may open an address divides them better than anything else: those for guests, for users, for administrators. Give each a file of its own:
+
+```php
+final readonly class UserRoutes implements RouteGroup
+{
+    public function define(Group $routes): void
+    {
+        $routes->get('/orders', ListOrders::class);
+        $routes->post('/orders', AddOrder::class);
+        $routes->get('/orders/{id}', ShowOrder::class);
+    }
+}
+
+$routes = new Routes(
+    ...Group::of(new ForEveryone(), new GuestRoutes()),
+    ...Group::of(SignedIn::class, new UserRoutes()),
+    ...Group::of(AdminOnly::class, new AdminRoutes()),
+    ...[new Route('POST', '/webhooks/payment', PaymentWebhook::class, BySignature::class)],
+);
+```
+
+The access is said once, and there is no group without it.
+
 ## Access
 
 ```php
@@ -57,6 +82,30 @@ final readonly class BySignature implements Access
 ```
 
 `Decision::Unauthenticated` is 401, `Decision::Forbidden` is 403. The parameters of the address are in `Matched::of($request)` here too.
+
+### Who asks
+
+An access that has found out who asks gives him to the handler, so nobody looks for him again:
+
+```php
+final readonly class SignedIn implements Access
+{
+    public function __construct(private Users $users) {}
+
+    public function decide(ServerRequestInterface $request): Caller|Decision
+    {
+        $user = $this->users->byToken($request->getHeaderLine('Authorization'));
+
+        return $user === null ? Decision::Unauthenticated : new Caller($user);
+    }
+}
+
+$user = Caller::of($request, User::class);     // in the handler
+```
+
+Is an address open to a guest too? Let its access answer `Decision::Allowed` for him, and take `Caller::find()`: null is a guest.
+
+### Another server
 
 For another server of yours there is a ready one, which knows it by a secret in a header:
 

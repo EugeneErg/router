@@ -4,13 +4,17 @@ declare(strict_types=1);
 
 namespace EugeneErg\Router\Tests;
 
+use ArrayObject;
 use EugeneErg\Router\Access;
 use EugeneErg\Router\BareRefusals;
+use EugeneErg\Router\Caller;
 use EugeneErg\Router\Decision;
 use EugeneErg\Router\ForEveryone;
+use EugeneErg\Router\Group;
 use EugeneErg\Router\Matched;
 use EugeneErg\Router\NotMatched;
 use EugeneErg\Router\Route;
+use EugeneErg\Router\RouteGroup;
 use EugeneErg\Router\Router;
 use EugeneErg\Router\Routes;
 use InvalidArgumentException;
@@ -193,6 +197,89 @@ final class RouterTest extends TestCase
     {
         $answer = self::router()->handle(new ServerRequest('GET', '/broken', ['User' => 'x']));
         self::assertSame(403, $answer->getStatusCode());
+    }
+
+    public function testAGroupHasOneAccess(): void
+    {
+        $access = new ForEveryone();
+        $group = new class implements RouteGroup {
+            #[Override]
+            public function define(Group $routes): void
+            {
+                $routes->get('/a', Show::class);
+                $routes->post('/a', Show::class);
+                $routes->put('/a', Show::class);
+                $routes->patch('/a', Show::class);
+                $routes->delete('/a/{id}', Show::class);
+                $routes->route('OPTIONS', '/a', Show::class);
+            }
+        };
+
+        self::assertEquals([
+            new Route('GET', '/a', Show::class, $access),
+            new Route('POST', '/a', Show::class, $access),
+            new Route('PUT', '/a', Show::class, $access),
+            new Route('PATCH', '/a', Show::class, $access),
+            new Route('DELETE', '/a/{id}', Show::class, $access),
+            new Route('OPTIONS', '/a', Show::class, $access),
+        ], Group::of($access, $group));
+        self::assertSame(array_fill(0, 6, ByHeader::class), array_column(Group::of(ByHeader::class, $group), 'access'));
+    }
+
+    public function testTheHandlerKnowsWhoAsks(): void
+    {
+        $access = new class implements Access {
+            #[Override]
+            public function decide(ServerRequestInterface $request): Caller|Decision
+            {
+                return $request->hasHeader('User') ? new Caller(new ArrayObject([$request->getHeaderLine('User')])) : Decision::Allowed;
+            }
+        };
+        $handler = new class implements RequestHandlerInterface {
+            #[Override]
+            public function handle(ServerRequestInterface $request): ResponseInterface
+            {
+                return new Response(200, [], json_encode(Caller::find($request, ArrayObject::class), JSON_THROW_ON_ERROR) . Matched::of($request)->route->path);
+            }
+        };
+        $services = new class ($handler) implements ContainerInterface {
+            public function __construct(private readonly RequestHandlerInterface $handler) {}
+
+            #[Override]
+            public function get(string $id): RequestHandlerInterface
+            {
+                return $this->handler;
+            }
+
+            #[Override]
+            public function has(string $id): bool
+            {
+                return true;
+            }
+        };
+        $router = new Router(new Routes(new Route('GET', '/a', Show::class, $access)), $services, new BareRefusals(new Psr17Factory()));
+
+        self::assertSame('{"0":"anna"}/a', (string) $router->handle(new ServerRequest('GET', '/a', ['User' => 'anna']))->getBody());
+        self::assertSame('null/a', (string) $router->handle(new ServerRequest('GET', '/a'))->getBody());
+    }
+
+    public function testWhoAsksIsOfTheClassTheHandlerExpects(): void
+    {
+        $anna = new stdClass();
+        $request = (new ServerRequest('GET', '/a'))->withAttribute(Caller::class, new Caller($anna));
+
+        self::assertSame($anna, Caller::of($request, stdClass::class));
+        self::assertSame($anna, Caller::find($request, stdClass::class));
+        self::assertNull(Caller::find(new ServerRequest('GET', '/a'), stdClass::class));
+
+        $this->expectExceptionObject(new LogicException('The access of the address tells who asks by stdClass, and not by ArrayObject.'));
+        Caller::find($request, ArrayObject::class);
+    }
+
+    public function testAnAddressForGuestsHasNobodyToTell(): void
+    {
+        $this->expectExceptionObject(new LogicException('The access of the address has not told who asks: stdClass is expected.'));
+        Caller::of(new ServerRequest('GET', '/a'), stdClass::class);
     }
 
     public function testAWrongHandler(): void
