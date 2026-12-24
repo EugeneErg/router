@@ -9,5 +9,6 @@ use Psr\Http\Message\ServerRequestInterface;
 /** Who may open an address. A route cannot be made without it. */
 interface Access
 {
-    public function decide(ServerRequestInterface $request): Decision;
+    /** @return Caller|Decision {@see Caller} opens the address as {@see Decision::Allowed} does, and tells the handler who asks */
+    public function decide(ServerRequestInterface $request): Caller|Decision;
 }

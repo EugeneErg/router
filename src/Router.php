@@ -30,7 +30,14 @@ final readonly class Router implements RequestHandlerInterface
         $request = $request->withAttribute(Matched::class, $matched);
         $access = $matched->route->access;
 
-        return match (($access instanceof Access ? $access : $this->service($access, Access::class))->decide($request)) {
+        $decision = ($access instanceof Access ? $access : $this->service($access, Access::class))->decide($request);
+
+        if ($decision instanceof Caller) {
+            $request = $request->withAttribute(Caller::class, $decision);
+            $decision = Decision::Allowed;
+        }
+
+        return match ($decision) {
             Decision::Allowed => $this->service($matched->route->handler, RequestHandlerInterface::class)->handle($request),
             Decision::Unauthenticated => $this->refusals->unauthenticated($request),
             Decision::Forbidden => $this->refusals->forbidden($request),

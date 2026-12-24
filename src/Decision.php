@@ -7,6 +7,7 @@ namespace EugeneErg\Router;
 /** What an {@see Access} says of a request. */
 enum Decision
 {
+    /** And nobody needs to know who asks; else answer by a {@see Caller}. */
     case Allowed;
 
     /** It is not known who asks: 401. */
