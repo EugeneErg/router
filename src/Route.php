@@ -16,10 +16,18 @@ use Psr\Http\Server\RequestHandlerInterface;
  */
 final readonly class Route
 {
-    /** @var list<null|string> the parts of the path between slashes, null for a parameter */
+    /**
+     * @internal
+     *
+     * @var list<null|string> the parts of the path between slashes, null for a parameter
+     */
     public array $segments;
 
-    /** @var list<string> the names of the parameters, in the order of the path */
+    /**
+     * @internal
+     *
+     * @var list<string> the names of the parameters, in the order of the path
+     */
     public array $names;
 
     /**
