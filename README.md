@@ -123,6 +123,10 @@ Without a secret, `null` or empty, the address is closed to all: a setting forgo
 
 Classes of routes are not loaded before their addresses are opened. `$routes->problems()` tells which of them are no handlers and no accesses: ask it in a test.
 
+## What is promised
+
+Only a major version changes the classes without `@internal`: their methods, the names of the parameters, and which address a request comes to. `Access`, `Refusals` and `RouteGroup` are for you to implement, so they get no new methods in a minor version, and `Decision` no new cases. The texts of the errors may change.
+
 ## Development
 
 ```bash
